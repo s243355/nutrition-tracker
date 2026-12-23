@@ -165,7 +165,7 @@ async function callClaudeModel(model, content, tools) {
   if (tools) body.tools = tools;
   let resp;
   try {
-    resp = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    resp = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "application/json", "x-sync-code": encodeURIComponent(getUid()) }, body: JSON.stringify(body) });
   } catch (e) { throw new Error("連線失敗:" + (e.message || "網路錯誤") + "(檢查 " + API_URL + ")"); }
   const raw = await resp.text();
   if (!resp.ok) {
@@ -430,7 +430,7 @@ function looseArr(text) {
 async function suggestWorkoutsAI({ equipment, needKcal, weight, targetLossKg }) {
   const resp = await fetch(API_URL, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "x-sync-code": encodeURIComponent(getUid()) },
     body: JSON.stringify({
       model: thrifty() ? CHEAP_MODEL : MODEL,
       max_tokens: 1000,

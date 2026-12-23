@@ -1,5 +1,6 @@
 // Vercel Serverless Function — 資料同步（Upstash Redis / Vercel KV）
 // 支援 Upstash Integration 可能產生的 KV_REST_* 與 STORAGE_KV_REST_* 變數。
+import { codeOk, DENIED } from "./_guard.js";
 export const config = { maxDuration: 20 };
 
 const getEnv = (...names) => names.map((n) => process.env[n]).find(Boolean) || "";
@@ -12,6 +13,7 @@ export default async function handler(req, res) {
 
   if (!base || !token) return res.status(500).json({ error: "KV not configured" });
   if (!u || !key) return res.status(400).json({ error: "missing u or key" });
+  if (!codeOk(u)) return res.status(401).json(DENIED);
   if (u.length > 120 || key.length > 80) return res.status(400).json({ error: "invalid key" });
 
   const redisKey = `u:${u}:${key}`;
