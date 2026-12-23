@@ -12,6 +12,8 @@
 //
 // 資料存在 u:<同步碼>:health,格式 { "2026-10-07": { active: 481, workouts: [{id,name,kcal,duration}] } }
 
+import { codeOk, DENIED, kvEnv, redis } from "./_guard.js";
+
 function taipeiToday() {
   const d = new Date(Date.now() + 8 * 3600 * 1000);
   return d.toISOString().slice(0, 10);
@@ -23,8 +25,7 @@ function num(v) {
 }
 
 export default async function handler(req, res) {
-  const base = process.env.KV_REST_API_URL;
-  const token = process.env.KV_REST_API_TOKEN;
+  const { base, token } = kvEnv();
   if (!base || !token) return res.status(500).json({ error: "KV not configured" });
 
   let body = req.body || {};
@@ -36,16 +37,15 @@ export default async function handler(req, res) {
   const kcal = Math.round(num(pick("kcal")));
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(pick("date") || "")) ? String(pick("date")) : taipeiToday();
   if (!u) return res.status(400).json({ error: "missing u (同步碼)" });
+  if (!codeOk(u)) return res.status(401).json(DENIED);
   if (!(kind === "workout" || kind === "active")) return res.status(400).json({ error: "kind must be workout or active" });
   if (!(kcal > 0)) return res.status(400).json({ error: "kcal must be > 0" });
 
   const redisKey = `u:${u}:health`;
   try {
-    const g = await fetch(`${base}/get/${encodeURIComponent(redisKey)}`, { headers: { Authorization: `Bearer ${token}` } });
-    const gj = await g.json();
-    let data = {};
-    try { data = gj.result ? JSON.parse(gj.result) : {}; } catch { data = {}; }
-    if (!data || typeof data !== "object") data = {};
+    // 讀取失敗會丟錯誤、不寫入;當成空的會把 90 天紀錄全部蓋掉
+    const old = await redis(`get/${encodeURIComponent(redisKey)}`);
+    const data = old ? JSON.parse(old) : {};
 
     const day = data[date] || { active: null, workouts: [] };
     if (kind === "active") {
@@ -62,11 +62,7 @@ export default async function handler(req, res) {
     const trimmed = {};
     keep.forEach((k) => { trimmed[k] = data[k]; });
 
-    await fetch(`${base}/set/${encodeURIComponent(redisKey)}`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-      body: JSON.stringify(trimmed),
-    });
+    await redis(`set/${encodeURIComponent(redisKey)}`, { method: "POST", body: JSON.stringify(trimmed) });
     return res.status(200).json({ ok: true, date, kind, kcal });
   } catch (e) {
     return res.status(500).json({ error: String(e) });
